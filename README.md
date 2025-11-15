@@ -195,15 +195,17 @@ shellcheck scripts/**/*.sh
 
 ## Coverage Map
 
-| Exam Domain | Weight | Status | Notes |
-|------------|--------|--------|-------|
-| Identity & Governance | 20-25% | ✅ Complete | PIM, Conditional Access |
-| Networking | 25-30% | ✅ Complete | VNets, Peering, Private Endpoints, App Gateway |
-| Compute | 20-25% | ✅ Complete | VMSS, Autoscale, Extensions |
-| Storage | 15-20% | ⚠️ Partial | Backup, Lifecycle, Private Endpoints (missing: File Sync, CMK) |
-| Monitoring | 10-15% | ⚠️ Partial | Diagnostics, Alerts (missing: Workbooks, Network Watcher) |
+| Exam Domain | Weight | Status | Scripts | Notes |
+|------------|--------|--------|---------|-------|
+| Identity & Governance | 20-25% | ✅ Complete | 2 | PIM, Conditional Access |
+| Networking | 25-30% | ✅ Complete | 4 | VNets, Peering, Private Endpoints, App Gateway |
+| Compute | 20-25% | ✅ Complete | 3 | VMSS, Autoscale, Extensions |
+| Storage | 15-20% | ✅ Nearly Complete | 7 | Backup, Lifecycle, Firewall, SAS, Versioning, Private Endpoints |
+| Monitoring | 10-15% | ✅ Nearly Complete | 8 | Diagnostics, Metrics/Log Alerts, Action Groups, Budgets, NSG Flows, Workspaces |
 
-See `exam-topics/*/gaps.md` for detailed coverage analysis.
+**Total Scripts:** 24 production-ready automation scripts + 4 Bicep modules
+
+See `exam-topics/*/gaps.md` for detailed coverage analysis and remaining items.
 
 ## Contributing
 
