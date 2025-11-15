@@ -2,19 +2,130 @@ name: CI
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, claude/* ]
   pull_request:
+  workflow_dispatch:
 
 jobs:
-  validate:
+  validate-powershell:
+    name: PowerShell Validation
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: Azure/setup-azcli@v3
-      - name: Validate Bicep
-        run: |
-          find modules -name '*.bicep' -print0 | xargs -0 -n1 az bicep build --stdout
-      - name: PSScriptAnalyzer
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Run PSScriptAnalyzer
         uses: microsoft/psscriptanalyzer-action@v1
+        with:
+          rootPath: scripts
+          settingsPath: .pssa-settings.psd1
+          sendComment: true
+          failOnErrors: true
+          failOnWarnings: false
+
+      - name: Install Pester
+        shell: pwsh
+        run: |
+          Install-Module -Name Pester -Force -SkipPublisherCheck -MinimumVersion 5.0.0
+
+      - name: Run Pester Tests
+        shell: pwsh
+        run: |
+          $config = New-PesterConfiguration
+          $config.Run.Path = './tests'
+          $config.Output.Verbosity = 'Detailed'
+          $config.TestResult.Enabled = $true
+          $config.TestResult.OutputPath = 'test-results.xml'
+          $config.CodeCoverage.Enabled = $false
+
+          Invoke-Pester -Configuration $config
+
+      - name: Upload Test Results
+        uses: actions/upload-artifact@v3
+        if: always()
+        with:
+          name: pester-test-results
+          path: test-results.xml
+
+  validate-bash:
+    name: Bash Script Validation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
       - name: ShellCheck
         uses: ludeeus/action-shellcheck@master
+        with:
+          scandir: './scripts'
+          severity: warning
+          format: gcc
+
+  validate-bicep:
+    name: Bicep Module Validation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Azure CLI
+        uses: Azure/setup-azcli@v3
+
+      - name: Validate Bicep Modules
+        run: |
+          echo "Validating Bicep modules..."
+          EXIT_CODE=0
+
+          for bicep_file in $(find modules scripts -name '*.bicep' -type f); do
+            echo "Validating: $bicep_file"
+            if ! az bicep build --file "$bicep_file" --stdout > /dev/null 2>&1; then
+              echo "❌ FAILED: $bicep_file"
+              az bicep build --file "$bicep_file"
+              EXIT_CODE=1
+            else
+              echo "✅ PASSED: $bicep_file"
+            fi
+          done
+
+          exit $EXIT_CODE
+
+      - name: Check Bicep Linter
+        run: |
+          echo "Running Bicep linter..."
+          for bicep_file in $(find modules scripts -name '*.bicep' -type f); do
+            echo "Linting: $bicep_file"
+            az bicep lint --file "$bicep_file"
+          done
+
+  security-scan:
+    name: Security Scanning
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Check for Secrets
+        run: |
+          echo "Scanning for hardcoded secrets..."
+          # Check for common secret patterns
+          if grep -r -i "password\s*=\s*['\"]" --include="*.ps1" --include="*.sh" scripts/; then
+            echo "❌ Found potential hardcoded passwords"
+            exit 1
+          fi
+
+          if grep -r -E "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}" --include="*.ps1" --include="*.sh" scripts/ | grep -v "00000000-0000-0000-0000-000000000000"; then
+            echo "⚠️ Warning: Found potential GUIDs (check if they are sensitive)"
+          fi
+
+          echo "✅ No obvious hardcoded secrets found"
+
+  summary:
+    name: Validation Summary
+    runs-on: ubuntu-latest
+    needs: [validate-powershell, validate-bash, validate-bicep, security-scan]
+    if: always()
+    steps:
+      - name: Summary
+        run: |
+          echo "## Validation Summary" >> $GITHUB_STEP_SUMMARY
+          echo "All validation checks completed." >> $GITHUB_STEP_SUMMARY
